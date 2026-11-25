@@ -22,6 +22,23 @@ extern "C" {
 #define DRV_OC_ADJ			10		/* placeholder: pick from the OC_ADJ_SET table */
 #define DRV_AMP_GAIN		10		/* internal amp unused, keep a valid value */
 
+/* ---- AS5047P on the old hall connector (bit-banged SPI, see as5047p.c) ----
+ * PC6/PC7/PC8 have no SPI alternate function, so SPI is done in software.
+ * Mapping from the board: CS=PC8, MISO=PC7, SCK=PC6.
+ * (SCK on PC6 rules out USART6 synchronous mode, whose CK is only on PC8,
+ * so the bit-bang stays.) */
+#define AS5047_GPIO			GPIOC	/* all pins on the same port */
+#define AS5047_CS_PIN		8u		/* pin number, not GPIO_PIN_x mask */
+#define AS5047_MISO_PIN		7u
+#define AS5047_SCK_PIN		6u
+/* Define this only if the AS5047P MOSI is routed to the MCU. If it is not,
+ * MOSI must be tied HIGH on the board: every frame is then 0xFFFF, which is
+ * "read ANGLECOM" - exactly what FOC needs. Floating MOSI = garbage. */
+/* #define AS5047_MOSI_PIN	x */
+
+#define AS5047_SCK_HALF_NS	120u	/* half SCK period -> about 3 MHz incl. overhead (max 10 MHz) */
+#define AS5047_CS_SETUP_NS	400u	/* CSn fall -> first SCK, and CSn high time (datasheet: >= 350 ns) */
+
 
 #ifdef __cplusplus
 }
