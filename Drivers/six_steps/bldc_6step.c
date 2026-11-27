@@ -26,8 +26,6 @@ volatile int g_comm_reverse = 1;	/* 1 if hall order is opposite to the phase ord
 static const int8_t k_hi[6] = { 1, 0, 0, 2, 2, 1 };
 static const int8_t k_lo[6] = { 2, 2, 1, 1, 0, 0 };
 
-static drv8301_t s_drv;
-
 
 void bldc_all_float(void) {
 	tim_set_duty(0.0f, 0.0f, 0.0f);
@@ -58,31 +56,6 @@ int set_phase(int phase, float duty) {
 	tim_set_duty(duty3[0], duty3[1], duty3[2]);
 	tim_set_mode(mode[0], mode[1], mode[2]);
 	return 0;
-}
-
-static int drv_start(int *faults) {
-	int r;
-	uint16_t v;
-
-	hal_spi_dev_t *spi = hal_spi_init();
-	if (spi == NULL) {
-		return -1;
-	}
-
-	if ((r = drv8301_init(&s_drv, spi, DRV_AMP_GAIN)) != 0) return r;
-	if ((r = drv8301_set_pwm_mode(&s_drv, DRV8301_PWM_MODE_6)) != 0) return r;
-	if ((r = drv8301_set_gate_current(&s_drv, DRV_GATE_CURRENT)) != 0) return r;
-	if ((r = drv8301_set_oc_adj(&s_drv, DRV_OC_ADJ)) != 0) return r;
-	if ((r = drv8301_set_oc_mode(&s_drv, DRV_OC_MODE)) != 0) return r;
-
-	/* Read back CONTROL1: also proves the SPI mode is right */
-	uint16_t expect = (uint16_t)((DRV_OC_ADJ << 6) | (DRV_OC_MODE << 4) |
-			(DRV8301_PWM_MODE_6 << 3) | DRV_GATE_CURRENT);
-	if ((r = drv8301_read_reg(&s_drv, 2, &v)) != 0) return r;
-	if (v != expect) return -2;
-
-	if ((r = drv8301_read_faults(&s_drv, faults)) != 0) return r;
-	return (*faults != 0) ? -3 : 0;
 }
 
 int bldc_init(void) {

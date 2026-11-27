@@ -52,6 +52,8 @@ typedef struct {
 #define DRV8301_FAULT_FAULT			(1 << 10)
 #define DRV8301_FAULT_GVDD_OV		(1 << 11)
 
+extern drv8301_t s_drv;
+
 /* All functions return 0 on success and a negative value on error,
  * unless stated otherwise. */
 
@@ -60,7 +62,7 @@ typedef struct {
  * had time to power up (~10 ms) before calling this.
  */
 int drv8301_init(drv8301_t *dev, hal_spi_dev_t *spi, int amp_gain);
-
+int drv_start(int *faults);
 /** Read a register (11 data bits). */
 int drv8301_read_reg(drv8301_t *dev, uint8_t reg, uint16_t *val);
 

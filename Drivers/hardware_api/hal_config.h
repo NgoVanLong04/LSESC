@@ -8,6 +8,7 @@ extern "C" {
 #include "main.h"
 
 #define MAX_ARR ARR_TIM
+#define BLDC_POLER_PAIR		7
 
 #define INL_A_Pin GPIO_PIN_13
 #define INL_A_GPIO_Port GPIOB

@@ -44,28 +44,8 @@ void HAL_ADCEx_InjectedConvCpltCallback(ADC_HandleTypeDef *hadc)
 
 		/* Encoder: ~6 us of bit-banged SPI. TEST1 high time on a scope shows
 		 * the whole ISR, keep it well below the PWM period. */
-		uint16_t enc_raw;
-		if (as5047p_read(&enc_raw) == AS5047_OK) {
-			g_enc_bad_streak = 0;
-		} else {
-			g_enc_bad_streak++;		/* enc_raw holds the last good angle */
-		}
-		float ia = current_a, ib = current_b, ic = current_c;
-		float theta = enc_raw;
-		float inv_vdc = 1/vbus;
 
-		float i_alpha, i_beta, id, iq;
-		float vq, vd, v_alpha, v_beta;
-		float va, vb, vc, da, db, dc;
 
-		float s = sinf(theta), c = cosf(theta);        // tính 1 lần cho cả 2 hàm Park
-		clarke_3ph(ia, ib, ic, &i_alpha, &i_beta);         // hoặc clarke_3ph nếu đo đủ 3 pha
-		park(i_alpha, i_beta, s, c, &id, &iq);
-		/* ... PI cho id, iq -> vd, vq ... */
-		inv_park(vd, vq, s, c, &v_alpha, &v_beta);
-		inv_clarke(v_alpha, v_beta, &va, &vb, &vc);
-		svpwm_minmax(va, vb, vc, inv_vdc, &da, &db, &dc);   // inv_vdc = 1.0f / Vdc
-		tim_set_duty(da, db, dc);
 
 		HAL_GPIO_WritePin(TEST1_GPIO_Port, TEST1_Pin, GPIO_PIN_RESET);
     }

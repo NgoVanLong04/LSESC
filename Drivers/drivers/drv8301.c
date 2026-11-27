@@ -7,6 +7,7 @@
 #include "drv8301.h"
 #include <stdio.h>
 #include <string.h>
+#include "hal_config.h"
 
 /* Registers */
 #define REG_STATUS1		0
@@ -31,6 +32,8 @@
 
 /* OC disabled, OC_ADJ = 16 */
 #define CTRL1_INIT_VALUE		0x0430
+
+drv8301_t s_drv;
 
 /* ---- Frame helpers (caller must hold the SPI lock) ---- */
 
@@ -108,6 +111,31 @@ int drv8301_init(drv8301_t *dev, hal_spi_dev_t *spi, int amp_gain) {
 	}
 
 	return drv8301_set_current_amp_gain(dev, amp_gain);
+}
+
+int drv_start(int *faults) {
+	int r;
+	uint16_t v;
+
+	hal_spi_dev_t *spi = hal_spi_init();
+	if (spi == NULL) {
+		return -1;
+	}
+
+	if ((r = drv8301_init(&s_drv, spi, DRV_AMP_GAIN)) != 0) return r;
+	if ((r = drv8301_set_pwm_mode(&s_drv, DRV8301_PWM_MODE_6)) != 0) return r;
+	if ((r = drv8301_set_gate_current(&s_drv, DRV_GATE_CURRENT)) != 0) return r;
+	if ((r = drv8301_set_oc_adj(&s_drv, DRV_OC_ADJ)) != 0) return r;
+	if ((r = drv8301_set_oc_mode(&s_drv, DRV_OC_MODE)) != 0) return r;
+
+	/* Read back CONTROL1: also proves the SPI mode is right */
+	uint16_t expect = (uint16_t)((DRV_OC_ADJ << 6) | (DRV_OC_MODE << 4) |
+			(DRV8301_PWM_MODE_6 << 3) | DRV_GATE_CURRENT);
+	if ((r = drv8301_read_reg(&s_drv, 2, &v)) != 0) return r;
+	if (v != expect) return -2;
+
+	if ((r = drv8301_read_faults(&s_drv, faults)) != 0) return r;
+	return (*faults != 0) ? -3 : 0;
 }
 
 int drv8301_read_reg(drv8301_t *dev, uint8_t reg, uint16_t *val) {
