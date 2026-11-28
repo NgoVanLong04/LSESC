@@ -57,7 +57,7 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
-#define ARR_TIM 4000
+#define ARR_TIM 4200
 #define TEST1_Pin GPIO_PIN_5
 #define TEST1_GPIO_Port GPIOC
 #define LED0_Pin GPIO_PIN_0

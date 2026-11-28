@@ -3,8 +3,7 @@
  *
  * Pins and timing are in hal_config.h.
  *
- * Call as5047p_read() from the FOC interrupt (ADC injected callback), never
- * from a task: it is short (~6 us), lock-free and does not touch FreeRTOS.
+ * Call as5047p_read() from the FOC interrupt (ADC injected callback)
  * Only ONE context may call it (the bus has no lock).
  *
  * Latency: the AS5047P answers a command in the NEXT frame. Since every frame

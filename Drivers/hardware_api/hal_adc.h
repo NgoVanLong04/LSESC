@@ -8,7 +8,6 @@ extern "C" {
 #include "stdint.h"
 #include "main.h"
 
-/* ===== Hằng số (phải nằm trong header vì hàm inline cần chúng) ===== */
 #define RSHUNT_VALUE    0.0005f
 #define OPAMP_GAIN      20.0f
 #define VREF            3.3f
@@ -25,7 +24,6 @@ extern "C" {
 
 HAL_StatusTypeDef adc_init(uint32_t* raw_vbus);
 
-/* ===== Định nghĩa đầy đủ (thân hàm) ngay trong header ===== */
 static inline float adc_to_amps(uint16_t raw_adc)
 {
     return ((int32_t)raw_adc - ADC_OFFSET) * ADC_TO_AMPS;
@@ -39,12 +37,12 @@ static inline float convert_to_vol(uint16_t raw_adc, uint32_t res_high, uint32_t
 
 static inline float adc_to_vbus(uint16_t raw_adc)
 {
-    return convert_to_vol(raw_adc, RH_VBUS, RL_VBUS);   /* ← có return */
+    return convert_to_vol(raw_adc, RH_VBUS, RL_VBUS);
 }
 
 static inline float adc_to_vfet(uint16_t raw_adc)
 {
-    return convert_to_vol(raw_adc, RH_FET, RL_FET);     /* ← có return */
+    return convert_to_vol(raw_adc, RH_FET, RL_FET);
 }
 
 #ifdef __cplusplus

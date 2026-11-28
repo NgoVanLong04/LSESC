@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>STM32 USB CDC Speed Monitor</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; padding: 24px; background: #111827; color: #e5e7eb;
+           font: 15px/1.5 system-ui, sans-serif; }
+    main { max-width: 1100px; margin: auto; }
+    h1 { font-size: 23px; margin: 0 0 18px; }
+    .panel { background: #1f2937; border: 1px solid #374151; border-radius: 12px;
+             padding: 16px; margin-bottom: 16px; }
+    .row { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+    label { display: block; color: #9ca3af; font-size: 13px; margin-bottom: 5px; }
+    input, select, button { box-sizing: border-box; border: 1px solid #4b5563;
+      border-radius: 7px; background: #111827; color: #f9fafb; padding: 10px 12px;
+      font: inherit; }
+    input, select { min-width: 150px; }
+    button { cursor: pointer; background: #2563eb; border-color: #2563eb; }
+    button.secondary { background: #374151; border-color: #4b5563; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    #status { margin-left: auto; color: #fbbf24; }
+    #status.connected { color: #34d399; }
+    #chart { width: 100%; height: 440px; }
+    #message { min-height: 22px; color: #fbbf24; margin-top: 8px; }
+    .hint { color: #9ca3af; font-size: 13px; }
+    .value { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>STM32 USB CDC – Speed Monitor</h1>
+
+  <section class="panel">
+    <div class="row">
+      <div>
+        <label for="port">USB COM port</label>
+        <select id="port"></select>
+      </div>
+      <div>
+        <label for="baud">Baudrate (tham số pyserial)</label>
+        <input id="baud" type="number" value="115200" min="1">
+      </div>
+      <button class="secondary" id="refresh">Refresh</button>
+      <button id="connect">Connect</button>
+      <button class="secondary" id="disconnect" disabled>Disconnect</button>
+      <span id="status">Disconnected</span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="row">
+      <div>
+        <label for="command">Command float [-1.0, 1.0]</label>
+        <input id="command" type="number" min="-1" max="1" step="0.01" value="0.0">
+      </div>
+      <button id="send" disabled>Send</button>
+      <span class="hint">Gửi ASCII, ví dụ: 0.250000\\n</span>
+    </div>
+    <div id="message"></div>
+  </section>
+
+  <section class="panel">
+    <div class="row">
+      <div>
+        <strong>Speed feedback</strong>
+        <span class="hint"> · Nhận từ log USB CDC</span>
+      </div>
+      <span id="latest" class="value" style="margin-left:auto">--</span>
+    </div>
+    <div id="chart"></div>
+    <div class="hint">Trục X dùng timestamp trong log STM32 (ms); trục Y dùng SPEED.</div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let connected = false;
+let lastTimestamp = null;
+
+async function api(url, options = {}) {
+  const response = await fetch(url, {
+    headers: {"Content-Type": "application/json"},
+    ...options
+  });
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
+  return body;
+}
+
+function setConnected(value, port = "") {
+  connected = value;
+  $("status").textContent = value ? `Connected: ${port}` : "Disconnected";
+  $("status").className = value ? "connected" : "";
+  $("connect").disabled = value;
+  $("disconnect").disabled = !value;
+  $("send").disabled = !value;
+}
+
+async function refreshPorts() {
+  const ports = await api("/api/ports");
+  const select = $("port");
+  const previous = select.value;
+  select.innerHTML = "";
+  for (const p of ports) {
+    const option = document.createElement("option");
+    option.value = p.device;
+    option.textContent = `${p.device} — ${p.description}`;
+    select.appendChild(option);
+  }
+  if (ports.some(p => p.device === previous)) select.value = previous;
+  if (!ports.length) {
+    const option = document.createElement("option");
+    option.textContent = "Không tìm thấy COM port";
+    option.value = "";
+    select.appendChild(option);
+  }
+}
+
+$("refresh").onclick = () => refreshPorts().catch(e => $("message").textContent = e.message);
+
+$("connect").onclick = async () => {
+  try {
+    const result = await api("/api/connect", {
+      method: "POST",
+      body: JSON.stringify({port: $("port").value, baudrate: $("baud").value})
+    });
+    setConnected(true, result.port);
+    $("message").textContent = "Đã mở cổng USB CDC.";
+  } catch (e) {
+    $("message").textContent = e.message;
+  }
+};
+
+$("disconnect").onclick = async () => {
+  try {
+    await api("/api/disconnect", {method: "POST", body: "{}"});
+    setConnected(false);
+    $("message").textContent = "Đã ngắt kết nối.";
+  } catch (e) {
+    $("message").textContent = e.message;
+  }
+};
+
+async function sendCommand() {
+  const value = Number($("command").value);
+  if (!Number.isFinite(value) || value < -1 || value > 1) {
+    $("message").textContent = "Float phải nằm trong [-1.0, 1.0].";
+    return;
+  }
+  try {
+    const result = await api("/api/send", {
+      method: "POST",
+      body: JSON.stringify({value})
+    });
+    $("message").textContent = `Đã gửi: ${result.raw}`;
+  } catch (e) {
+    $("message").textContent = e.message;
+  }
+}
+$("send").onclick = sendCommand;
+$("command").addEventListener("keydown", e => { if (e.key === "Enter") sendCommand(); });
+
+Plotly.newPlot("chart", [{
+  x: [], y: [], type: "scatter", mode: "lines",
+  name: "SPEED", line: {width: 2}
+}], {
+  paper_bgcolor: "#1f2937", plot_bgcolor: "#1f2937",
+  font: {color: "#e5e7eb"},
+  margin: {l: 65, r: 20, t: 15, b: 55},
+  xaxis: {title: "STM32 timestamp (s)", gridcolor: "#374151"},
+  yaxis: {title: "SPEED", gridcolor: "#374151"},
+  showlegend: false
+}, {responsive: true});
+
+async function pollData() {
+  try {
+    const data = await api("/api/data");
+    if (data.length) {
+      const x = data.map(p => p.timestamp_ms / 1000.0);
+      const y = data.map(p => p.speed);
+      Plotly.react("chart", [{
+        x, y, type: "scatter", mode: "lines",
+        line: {width: 2}, name: "SPEED"
+      }], {
+        paper_bgcolor: "#1f2937", plot_bgcolor: "#1f2937",
+        font: {color: "#e5e7eb"},
+        margin: {l: 65, r: 20, t: 15, b: 55},
+        xaxis: {title: "STM32 timestamp (s)", gridcolor: "#374151"},
+        yaxis: {title: "SPEED", gridcolor: "#374151"},
+        showlegend: false
+      }, {responsive: true});
+      const last = data[data.length - 1];
+      $("latest").textContent = `Latest: ${last.speed.toFixed(2)}`;
+    }
+  } catch (e) {
+    // A temporary polling failure should not stop the UI.
+  }
+}
+setInterval(pollData, 200);
+refreshPorts().catch(e => $("message").textContent = e.message);
+setInterval(() => refreshPorts().catch(() => {}), 5000);
+</script>
+</body>
+</html>

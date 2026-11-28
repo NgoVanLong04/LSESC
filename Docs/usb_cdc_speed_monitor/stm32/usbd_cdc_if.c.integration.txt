@@ -1,0 +1,37 @@
+1) Thêm include vào usbd_cdc_if.c:
+
+#include "usb_float_parser.h"
+
+2) Thay nội dung CDC_Receive_FS() bằng:
+
+static int8_t CDC_Receive_FS(uint8_t *Buf, uint32_t *Len)
+{
+    /* Copy/process bytes before rearming the OUT endpoint. */
+    USB_FloatParser_Push(Buf, *Len);
+
+    USBD_CDC_SetRxBuffer(&hUsbDeviceFS, Buf);
+    USBD_CDC_ReceivePacket(&hUsbDeviceFS);
+
+    return (USBD_OK);
+}
+
+3) Ở main loop hoặc task điều khiển, lấy lệnh mới:
+
+float usb_command;
+
+if (USB_FloatParser_TakeCommand(&usb_command))
+{
+    /*
+     * Chỉ cập nhật biến/setpoint tại đây.
+     * Không chạy PID/FOC hoặc xử lý motor nặng trong USB callback.
+     */
+    motor_setpoint = usb_command;
+}
+
+Lưu ý:
+- Thêm usb_float_parser.c vào project STM32CubeIDE.
+- Nếu motor_setpoint được dùng đồng thời bởi ISR/task khác, bảo vệ việc cập nhật
+  theo kiến trúc đồng bộ đang dùng (critical section/queue/atomic phù hợp).
+- USB_FloatParser_TakeCommand() là mailbox 1 phần tử: nếu nhiều lệnh tới trước
+  khi task lấy, lệnh mới nhất ghi đè lệnh cũ. Với lệnh setpoint điều khiển liên tục,
+  thường đây là hành vi phù hợp. Nếu cần giữ mọi lệnh, dùng ring buffer/FreeRTOS queue.

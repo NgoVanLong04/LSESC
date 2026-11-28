@@ -32,6 +32,7 @@ volatile uint32_t g_as5047_err_ef;
 
 static uint32_t s_half_cyc;
 static uint32_t s_cs_cyc;
+static uint32_t s_t_cs_high;	/* DWT->CYCCNT when CSn last went high */
 static volatile int s_ready;
 
 __attribute__((always_inline)) static inline void wait_cycles(uint32_t n) {
@@ -44,9 +45,15 @@ static uint32_t ns_to_cycles(uint32_t ns) {
 	return (uint32_t)(((uint64_t)SystemCoreClock * ns + 999999999u) / 1000000000u);
 }
 
-/* Even parity over all 16 bits must hold for a valid frame. */
-static inline int parity_ok(uint16_t w) {
-	return (__builtin_popcount(w) & 1) == 0;
+/* Even parity over all 16 bits must hold for a valid frame.
+ * XOR-fold instead of __builtin_popcount: at -O0 the builtin becomes a libgcc
+ * call (__popcountsi2) inside the FOC interrupt. */
+__attribute__((always_inline)) static inline int parity_ok(uint16_t w) {
+	w ^= (uint16_t)(w >> 8);
+	w ^= (uint16_t)(w >> 4);
+	w ^= (uint16_t)(w >> 2);
+	w ^= (uint16_t)(w >> 1);
+	return (w & 1u) == 0u;
 }
 
 void as5047p_init(void) {
@@ -110,6 +117,12 @@ uint16_t as5047p_transfer(uint16_t tx) {
 	uint32_t rx = 0;
 	(void)tx;	/* without a MOSI pin the board sends 0xFFFF regardless */
 
+	/* CSn must have been high for >= 350 ns. Frames are normally a whole control
+	 * period apart, so this does not wait; it only matters for back-to-back
+	 * frames (as5047p_init) and costs nothing in the FOC interrupt. */
+	while ((DWT->CYCCNT - s_t_cs_high) < s_cs_cyc) {
+	}
+
 	p->BSRR = RST(CS_BIT);
 	wait_cycles(s_cs_cyc);
 
@@ -129,7 +142,7 @@ uint16_t as5047p_transfer(uint16_t tx) {
 	}
 
 	p->BSRR = SET(CS_BIT);
-	wait_cycles(s_cs_cyc);		/* CSn high time, in case of back-to-back frames */
+	s_t_cs_high = DWT->CYCCNT;	/* the next frame waits for CSn high time itself */
 
 #ifdef AS5047_MOSI_PIN
 	p->BSRR = SET(1u << AS5047_MOSI_PIN);
@@ -138,6 +151,8 @@ uint16_t as5047p_transfer(uint16_t tx) {
 	return (uint16_t)rx;
 }
 
+/* Same reason as as5047p_transfer: called from the FOC interrupt of a -O0 build. */
+__attribute__((optimize("O2")))
 as5047_status_t as5047p_read(uint16_t *raw) {
 	if (!s_ready) {
 		if (raw != NULL) {
@@ -158,8 +173,13 @@ as5047_status_t as5047p_read(uint16_t *raw) {
 	}
 
 	if (f & 0x4000u) {
-		/* EF: error on the previous frame. Reading ERRFL to clear it needs
-		 * MOSI; without it the flag clears by itself on the next good frame. */
+		/* EF: the datasheet says "an error occurred in the previous SPI command
+		 * frame" (framing / invalid command / parity). It only states that
+		 * reading ERRFL (0x0001) clears the ERRFL register; it does NOT say a
+		 * good frame clears EF. Without MOSI we cannot read ERRFL, so
+		 * "EF clears by itself on the next good frame" is the behaviour
+		 * observed on this board, not a documented one. If g_as5047_err_ef ever
+		 * keeps counting after a glitch, wire MOSI and read ERRFL here. */
 		g_as5047_err_ef++;
 		if (raw != NULL) {
 			*raw = g_as5047_raw;

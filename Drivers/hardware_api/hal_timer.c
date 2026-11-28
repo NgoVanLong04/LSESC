@@ -19,8 +19,6 @@ void tim_set_duty(float a, float b, float c) {
 void tim_set_mode(phase_state_t a, phase_state_t b, phase_state_t c) {
 	const phase_state_t st[3] = { a, b, c };
 
-	/* Compute the new register values for all three phases first, then write
-	 * each register once, so the three phases change together. */
 	uint32_t ccmr1 = TIM1->CCMR1;
 	uint32_t ccmr2 = TIM1->CCMR2;
 	uint32_t ccer = TIM1->CCER;
@@ -44,7 +42,6 @@ void tim_set_mode(phase_state_t a, phase_state_t b, phase_state_t c) {
 		}
 	}
 
-	/* OCxM first, outputs enable/disable last */
 	TIM1->CCMR1 = ccmr1;
 	TIM1->CCMR2 = ccmr2;
 	TIM1->CCER = ccer;
